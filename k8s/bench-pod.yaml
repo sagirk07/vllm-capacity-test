@@ -1,0 +1,47 @@
+# Test-client pod: runs vLLM's own benchmark tool against your vLLM server.
+# It uses no GPU. Edit the four places marked EDIT, then:
+#   kubectl apply -n <your-namespace> -f k8s/bench-pod.yaml
+# (On OpenShift, use "oc" instead of "kubectl".)
+apiVersion: v1
+kind: Pod
+metadata:
+  name: vllm-bench
+  labels:
+    app: vllm-bench
+spec:
+  # EDIT (optional): add your registry pull secret if the image is in a private registry
+  # imagePullSecrets:
+  # - name: my-registry-secret
+  containers:
+  - name: bench
+    # EDIT: use the SAME image and version as your vLLM server
+    image: vllm/vllm-openai:v0.8.5
+    imagePullPolicy: IfNotPresent
+    command: ["sleep", "infinity"]       # the pod just waits; tests are started with kubectl exec
+    env:
+    - name: HOME
+      value: /tmp                        # writable home, also needed on OpenShift (random user ID)
+    - name: HF_HUB_OFFLINE
+      value: "1"                         # tokenizer is read from the mounted model folder
+    - name: NVIDIA_VISIBLE_DEVICES
+      value: void                        # the test client never uses a GPU
+    - name: OPENAI_API_KEY               # sent as the API key if your server uses --api-key
+      valueFrom:
+        secretKeyRef:
+          name: vllm-api-key             # EDIT: Secret holding your vLLM API key
+          key: api-key
+          optional: true                 # the pod still starts if you have no API key
+    resources:
+      requests:
+        cpu: "2"
+        memory: 4Gi
+      limits:
+        memory: 8Gi
+    volumeMounts:
+    - name: models
+      mountPath: /models
+      readOnly: true
+  volumes:
+  - name: models
+    persistentVolumeClaim:
+      claimName: model-pvc               # EDIT: the volume that holds your model files
